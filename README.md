@@ -29,3 +29,14 @@ La consulta de feriados de Chile se realiza desde la aplicación Android mediant
 <img width="499" height="23" alt="image" src="https://github.com/user-attachments/assets/c2555cda-abdc-4131-a61b-0d6a7e588ef3" />
 <img width="500" height="68" alt="image" src="https://github.com/user-attachments/assets/eb5c9d33-6eaa-4d1d-87a7-1265468c92e5" />
 
+
+### Ejecutar en Windows con PowerShell esto en el api de release configurar esto:
+
+Abre PowerShell en la carpeta principal del proyecto y configura las variables. Reemplaza las rutas y valores de ejemplo por los de tu proyecto Firebase:
+
+```powershell
+$env:GOOGLE_APPLICATION_CREDENTIALS = "C:\ruta-segura\firebase-admin.json"
+$env:FIREBASE_PROJECT_ID = "ID_DE_TU_PROYECTO_FIREBASE"
+$env:FIREBASE_STORAGE_BUCKET = "NOMBRE_DE_TU_BUCKET"
+$env:JWT_SECRET = "escribe-un-secreto-propio-de-al-menos-32-caracteres"
+

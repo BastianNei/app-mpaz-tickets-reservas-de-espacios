@@ -6,9 +6,42 @@ Repositorio del proyecto semestral para el Colegio Marcela Paz. La idea es reemp
 # Caso de Estudio y Contexto
 Este proyecto fue desarrollado en el contexto de una solución tecnológica orientada a optimizar la gestión de espacios educativos comunes y la administración de requerimientos internos en la institución educativa. Tradicionalmente, los procesos se realizaban de manera informal (hablando directamente o con avisos de pasillo), lo que provocaba desorden, superposición de horarios y falta de trazabilidad.
 
-La aplicación está construida nativamente para Android utilizando Jetpack Compose y Firebase Firestore para la sincronización en tiempo real, estructurándose bajo un modelo de doble rol:
+La app Android está construida con Jetpack Compose y se comunica con un backend REST de Spring Boot. El backend administra la lógica del sistema y usa Firestore para guardar los datos, manteniendo los dos roles principales:
 
 Personal Solicitante (Profesores y Docentes): Permite explorar el catálogo de espacios, verificar disponibilidad, enviar reservas detalladas (curso, cantidad de alumnos, actividad), hacer seguimiento de peticiones y consultar documentos normativos en formato PDF.
+
+## Backend Spring Boot
+
+El backend independiente está en `reservas-api`. Android se comunica con esa API REST; Spring Boot usa Firebase Admin para acceder a Firestore y Cloud Storage.
+
+Para ejecutarlo localmente:
+
+1. Instala JDK 21 y Maven 3.9 o superior.
+2. En Firebase Console, crea una clave de cuenta de servicio para el mismo proyecto que usa la app. No guardes el JSON dentro del repositorio.
+3. Abre PowerShell y define las variables de entorno (ajusta la ruta del JSON y el secreto):
+
+   ```powershell
+   $env:GOOGLE_APPLICATION_CREDENTIALS = "C:\ruta\segura\firebase-admin.json"
+   $env:FIREBASE_PROJECT_ID = "escuelamarcelapazreservas"
+   $env:FIREBASE_STORAGE_BUCKET = "escuelamarcelapazreservas.firebasestorage.app"
+   $env:JWT_SECRET = "pon-aqui-un-secreto-propio-de-al-menos-32-caracteres"
+   ```
+
+4. En esa misma ventana, entra a `reservas-api` y ejecuta:
+
+   ```powershell
+   cd .\reservas-api
+   mvn spring-boot:run
+   ```
+
+   Mantén esa ventana abierta mientras usas la app: ahí estará funcionando el backend.
+5. La app Android usa `http://10.0.2.2:8080/api` para el emulador Android. Para un teléfono físico, reemplaza `10.0.2.2` en `ReservasApi.kt` por la IP local del computador que ejecuta el backend.
+
+Los endpoints están bajo `/api`: autenticación y registro, solicitudes, disponibilidad de espacios y documentos PDF. Las contraseñas nuevas se guardan con BCrypt; el inicio de sesión también convierte a BCrypt las contraseñas antiguas cuando el usuario accede por primera vez. El backend entrega un JWT de 12 horas y requiere ese token para las demás operaciones. La recuperación no revela contraseñas; debe conectarse a un servicio de correo para completar un restablecimiento automático.
+
+## API externa de feriados de Chile
+
+El formulario de reserva consume la API pública Nager.Date mediante Retrofit. La interfaz Retrofit está definida en `app/src/main/java/cl/escuelamarcelapaz/reservas/data/NagerDateApi.kt` y consulta `https://nagerholidays.com/api/v4/Holidays/CL/{year}`. La pantalla de nueva solicitud muestra feriados próximos y evita reservar en un feriado nacional. La app consulta el año actual y el siguiente; si no hay conexión con este servicio, muestra un aviso y permite continuar con la reserva.
 
 Inspectoría General / TI: Panel administrativo para aprobar, rechazar o editar solicitudes, bloquear recintos por mantenimiento preventivo y gestionar informes institucionales.
 

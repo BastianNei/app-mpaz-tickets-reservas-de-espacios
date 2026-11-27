@@ -12,28 +12,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import cl.escuelamarcelapaz.reservas.ui.components.*
-import com.google.firebase.firestore.FirebaseFirestore
+import cl.escuelamarcelapaz.reservas.data.ReservasApi
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.*
 
+//limpia o borra las solicitudes despues de 48hrs en tiempo real de la bbdd
 private fun limpiarSolicitudesAntiguas() {
-    val db = FirebaseFirestore.getInstance()
-    val hace48Horas = System.currentTimeMillis() - (48 * 60 * 60 * 1000)
-
-    db.collection("solicitudes")
-        .whereLessThan("timestamp", hace48Horas)
-        .get()
-        .addOnSuccessListener { snapshot ->
-            for (doc in snapshot.documents) {
-                val estado = doc.getString("estado") ?: ""
-                if (estado == "Aprobada" || estado == "Rechazada") {
-                    db.collection("solicitudes").document(doc.id).delete()
-                }
-            }
-        }
+    ReservasApi.limpiarSolicitudesAntiguas()
 }
 
+//
 @Composable
 fun InspectorHomeScreen(
     username: String = "",
@@ -45,7 +34,7 @@ fun InspectorHomeScreen(
 
     LaunchedEffect(username) {
         limpiarSolicitudesAntiguas()
-        val db = FirebaseFirestore.getInstance()
+        val db = ReservasApi.getInstance()
 
         db.collection("usuarios").document(username.lowercase())
             .get()
@@ -121,19 +110,19 @@ fun PendingRequestsScreen(
 
     LaunchedEffect(Unit) {
         limpiarSolicitudesAntiguas()
-        val db = FirebaseFirestore.getInstance()
-        db.collection("solicitudes")
+    }
+
+    DisposableEffect(Unit) {
+        val registration = ReservasApi.getInstance().collection("solicitudes")
             .addSnapshotListener { snapshot, _ ->
                 if (snapshot != null) {
                     solicitudes = snapshot.documents.mapNotNull { doc ->
-                        try {
-                            doc.toObject(Solicitud::class.java)?.copy(id = doc.id)
-                        } catch (e: Exception) {
-                            null
-                        }
+                        try { doc.toObject(Solicitud::class.java)?.copy(id = doc.id) }
+                        catch (e: Exception) { null }
                     }.sortedByDescending { it.timestamp }
                 }
             }
+        onDispose { registration.remove() }
     }
 
     val solicitudesFiltradas = if (filtroEstado == "Todas") {
@@ -219,7 +208,7 @@ fun RequestReviewScreen(
 
     LaunchedEffect(requestId) {
         if (requestId.isNotBlank()) {
-            FirebaseFirestore.getInstance().collection("solicitudes").document(requestId)
+            ReservasApi.getInstance().collection("solicitudes").document(requestId)
                 .get()
                 .addOnSuccessListener { doc ->
                     val sol = doc.toObject(Solicitud::class.java)?.copy(id = doc.id)
@@ -366,12 +355,12 @@ fun RequestReviewScreen(
                                 actualizaciones["motivoRechazo"] = ""
                             }
 
-                            FirebaseFirestore.getInstance().collection("solicitudes").document(requestId)
+                            ReservasApi.getInstance().collection("solicitudes").document(requestId)
                                 .update(actualizaciones)
                                 .addOnSuccessListener {
                                     cargando = false
                                     editando = false
-                                    FirebaseFirestore.getInstance().collection("solicitudes").document(requestId).get()
+                                    ReservasApi.getInstance().collection("solicitudes").document(requestId).get()
                                         .addOnSuccessListener { doc ->
                                             solicitud = doc.toObject(Solicitud::class.java)?.copy(id = doc.id)
                                         }
@@ -397,7 +386,7 @@ fun RequestReviewScreen(
                     onClick = {
                         if (requestId.isNotBlank()) {
                             cargando = true
-                            FirebaseFirestore.getInstance().collection("solicitudes").document(requestId)
+                            ReservasApi.getInstance().collection("solicitudes").document(requestId)
                                 .update(
                                     mapOf(
                                         "estado" to "Aprobada",
@@ -446,7 +435,7 @@ fun RequestReviewScreen(
                         }
                         if (requestId.isNotBlank()) {
                             cargando = true
-                            FirebaseFirestore.getInstance().collection("solicitudes").document(requestId)
+                            ReservasApi.getInstance().collection("solicitudes").document(requestId)
                                 .update(
                                     mapOf(
                                         "estado" to "Rechazada",
@@ -473,7 +462,7 @@ fun RequestReviewScreen(
             OutlinedButton(
                 onClick = {
                     if (requestId.isNotBlank()) {
-                        FirebaseFirestore.getInstance().collection("solicitudes").document(requestId)
+                        ReservasApi.getInstance().collection("solicitudes").document(requestId)
                             .delete()
                             .addOnSuccessListener { onBack() }
                     }
@@ -502,7 +491,7 @@ fun SpaceManagementScreen(
     }
 
     LaunchedEffect(Unit) {
-        val dbRef = FirebaseFirestore.getInstance().collection("configuracion_espacios").document("estado")
+        val dbRef = ReservasApi.getInstance().collection("configuracion_espacios").document("estado")
         dbRef.get()
             .addOnSuccessListener { doc ->
                 if (doc.exists()) {
@@ -562,7 +551,7 @@ fun SpaceManagementScreen(
         val mapaPlano = nuevoMapa.mapValues { (_, triple) ->
             listOf(triple.first, triple.second, triple.third)
         }
-        FirebaseFirestore.getInstance().collection("configuracion_espacios").document("estado")
+        ReservasApi.getInstance().collection("configuracion_espacios").document("estado")
             .set(mapaPlano)
     }
 
@@ -727,8 +716,10 @@ fun BlockScheduleScreen(
 
     LaunchedEffect(Unit) {
         limpiarSolicitudesAntiguas()
-        val db = FirebaseFirestore.getInstance()
-        db.collection("solicitudes").addSnapshotListener { snapshot, _ ->
+    }
+
+    DisposableEffect(Unit) {
+        val registration = ReservasApi.getInstance().collection("solicitudes").addSnapshotListener { snapshot, _ ->
             if (snapshot != null) {
                 todasLasSolicitudes = snapshot.documents.mapNotNull { doc ->
                     try {
@@ -739,6 +730,7 @@ fun BlockScheduleScreen(
                 }.sortedByDescending { it.timestamp }
             }
         }
+        onDispose { registration.remove() }
     }
 
     val solicitudesFiltradas = if (filtroEstado == "Todas") {

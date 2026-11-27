@@ -27,11 +27,12 @@ import cl.escuelamarcelapaz.reservas.ui.navigation.bottomDestinations
 import cl.escuelamarcelapaz.reservas.ui.navigation.homePage
 import cl.escuelamarcelapaz.reservas.ui.screens.*
 import cl.escuelamarcelapaz.reservas.ui.theme.ReservaEspaciosColegioTheme
-import com.google.firebase.firestore.FirebaseFirestore
+import cl.escuelamarcelapaz.reservas.data.ReservasApi
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        ReservasApi.initialize(applicationContext)
         enableEdgeToEdge()
         setContent {
             val context = LocalContext.current
@@ -60,22 +61,7 @@ class MainActivity : ComponentActivity() {
 
 // LIMPIEZA AUTOMÁTICA TRAS 2 DÍAS (48H) SOLO PARA SOLICITUDES APROBADAS O RECHAZADAS
 private fun limpiarSolicitudesAntiguasGlobal() {
-    val db = FirebaseFirestore.getInstance()
-    // 2 días en milisegundos (48 horas)
-    val hace48Horas = System.currentTimeMillis() - (48 * 60 * 60 * 1000)
-
-    db.collection("solicitudes")
-        .whereLessThan("timestamp", hace48Horas)
-        .get()
-        .addOnSuccessListener { snapshot ->
-            for (doc in snapshot.documents) {
-                val estado = doc.getString("estado") ?: ""
-                // Solo elimina si ya están resueltas (Aprobada o Rechazada), manteniendo las Pendientes
-                if (estado == "Aprobada" || estado == "Rechazada") {
-                    db.collection("solicitudes").document(doc.id).delete()
-                }
-            }
-        }
+    ReservasApi.limpiarSolicitudesAntiguas()
 }
 
 @Composable
@@ -89,7 +75,7 @@ private fun MainFlow(
     var savedUsername by remember { mutableStateOf(prefs.getString("username", "") ?: "") }
     var savedRoleStr by remember { mutableStateOf(prefs.getString("role", "") ?: "") }
 
-    var isLoggedIn by rememberSaveable { mutableStateOf(savedUsername.isNotBlank()) }
+    var isLoggedIn by rememberSaveable { mutableStateOf(savedUsername.isNotBlank() && ReservasApi.hasAuthToken()) }
     var currentUserRole by rememberSaveable {
         mutableStateOf(if (savedRoleStr == AppRole.INSPECTORIA.name) AppRole.INSPECTORIA else AppRole.SOLICITANTE)
     }
@@ -117,6 +103,7 @@ private fun MainFlow(
             onLogout = {
                 try {
                     prefs.edit().clear().apply()
+                    ReservasApi.logout()
                 } catch (e: Exception) {
                     e.printStackTrace()
                 }
@@ -146,8 +133,11 @@ private fun ReservationsApp(
     // LIMPIEZA AUTOMÁTICA (48H, SOLO APROBADAS/RECHAZADAS) Y CONTADOR DINÁMICO
     LaunchedEffect(username, userRole) {
         limpiarSolicitudesAntiguasGlobal()
-        val db = FirebaseFirestore.getInstance()
-        if (userRole == AppRole.SOLICITANTE) {
+    }
+
+    DisposableEffect(username, userRole) {
+        val db = ReservasApi.getInstance()
+        val registration = if (userRole == AppRole.SOLICITANTE) {
             db.collection("solicitudes")
                 .whereEqualTo("usuarioId", username.lowercase())
                 .whereEqualTo("vistoPorSolicitante", false)
@@ -165,6 +155,7 @@ private fun ReservationsApp(
                     }
                 }
         }
+        onDispose { registration.remove() }
     }
 
     val destinations = bottomDestinations(userRole)

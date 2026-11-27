@@ -20,7 +20,7 @@ import cl.escuelamarcelapaz.reservas.ui.components.InformationCard
 import cl.escuelamarcelapaz.reservas.ui.components.ScrollablePage
 import cl.escuelamarcelapaz.reservas.ui.components.SectionHeading
 import cl.escuelamarcelapaz.reservas.ui.navigation.AppRole
-import com.google.firebase.firestore.FirebaseFirestore
+import cl.escuelamarcelapaz.reservas.data.ReservasApi
 
 data class DocumentoPdf(
     val id: String = "",
@@ -42,6 +42,8 @@ fun PdfDocumentsScreen(
     var nuevoTitulo by remember { mutableStateOf("") }
     var nuevaDescripcion by remember { mutableStateOf("") }
     var nuevaUrlPdf by remember { mutableStateOf("") }
+    var archivoPdfSeleccionado by remember { mutableStateOf<Uri?>(null) }
+    var errorDocumento by remember { mutableStateOf("") }
 
     val prefs = remember { context.getSharedPreferences("app_session", Context.MODE_PRIVATE) }
 
@@ -49,13 +51,13 @@ fun PdfDocumentsScreen(
         contract = ActivityResultContracts.GetContent()
     ) { uri: Uri? ->
         uri?.let {
+            archivoPdfSeleccionado = it
             nuevaUrlPdf = it.toString()
         }
     }
 
-    LaunchedEffect(Unit) {
-        val db = FirebaseFirestore.getInstance()
-        db.collection("documentos_pdf")
+    DisposableEffect(Unit) {
+        val registration = ReservasApi.getInstance().collection("documentos_pdf")
             .addSnapshotListener { snapshot, _ ->
                 if (snapshot != null) {
                     listaDocumentos = snapshot.documents.mapNotNull { doc ->
@@ -67,6 +69,7 @@ fun PdfDocumentsScreen(
                     }
                 }
             }
+        onDispose { registration.remove() }
     }
 
     fun abrirPdf(url: String) {
@@ -84,7 +87,7 @@ fun PdfDocumentsScreen(
     }
 
     fun eliminarPdf(id: String) {
-        FirebaseFirestore.getInstance().collection("documentos_pdf").document(id).delete()
+        ReservasApi.getInstance().collection("documentos_pdf").document(id).delete()
     }
 
     ScrollablePage(modifier) {
@@ -190,10 +193,13 @@ fun PdfDocumentsScreen(
                     if (nuevaUrlPdf.isBlank()) {
                         OutlinedTextField(
                             value = nuevaUrlPdf,
-                            onValueChange = { nuevaUrlPdf = it },
+                        onValueChange = { nuevaUrlPdf = it; archivoPdfSeleccionado = null },
                             label = { Text("O bien, ingresa un enlace/URL web a un PDF") },
                             modifier = Modifier.fillMaxWidth()
                         )
+                    }
+                    if (errorDocumento.isNotBlank()) {
+                        Text(errorDocumento, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                     }
                 }
             },
@@ -201,19 +207,36 @@ fun PdfDocumentsScreen(
                 Button(
                     onClick = {
                         if (nuevoTitulo.isNotBlank() && nuevaUrlPdf.isNotBlank()) {
+                            if (archivoPdfSeleccionado != null) {
+                                errorDocumento = ""
+                                ReservasApi.uploadPdf(context, archivoPdfSeleccionado!!, nuevoTitulo.trim(), nuevaDescripcion.trim()) { error ->
+                                    if (error == null) {
+                                        showAddDialog = false
+                                        nuevoTitulo = ""
+                                        nuevaDescripcion = ""
+                                        nuevaUrlPdf = ""
+                                        archivoPdfSeleccionado = null
+                                        errorDocumento = ""
+                                    } else {
+                                        errorDocumento = error.message ?: "No se pudo publicar el documento"
+                                    }
+                                }
+                                return@Button
+                            }
                             val nuevoDoc = hashMapOf(
                                 "titulo" to nuevoTitulo.trim(),
                                 "descripcion" to nuevaDescripcion.trim(),
                                 "url" to nuevaUrlPdf.trim(),
                                 "fechaSubida" to System.currentTimeMillis().toString()
                             )
-                            FirebaseFirestore.getInstance().collection("documentos_pdf")
+                            ReservasApi.getInstance().collection("documentos_pdf")
                                 .add(nuevoDoc)
                                 .addOnSuccessListener {
                                     showAddDialog = false
                                     nuevoTitulo = ""
                                     nuevaDescripcion = ""
                                     nuevaUrlPdf = ""
+                                    errorDocumento = ""
                                 }
                         }
                     },

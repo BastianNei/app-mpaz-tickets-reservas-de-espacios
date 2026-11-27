@@ -11,6 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
+//funcion para desplazar hacia arriba y abajo y q muestre la info correspondiente
 @Composable
 fun ScrollablePage(
     modifier: Modifier = Modifier,
@@ -38,6 +39,7 @@ fun ScrollablePage(
     }
 }
 
+//info de titulo
 @Composable
 fun SectionHeading(title: String, subtitle: String? = null) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -48,6 +50,7 @@ fun SectionHeading(title: String, subtitle: String? = null) {
     }
 }
 
+// Muestra info, como en el perfil
 @Composable
 fun InformationCard(
     title: String,
@@ -70,6 +73,7 @@ fun InformationCard(
     }
 }
 
+//muestra el resumen de una reserva
 @Composable
 fun ReservationCard(
     activity: String,
@@ -112,6 +116,8 @@ fun ReservationCard(
     }
 }
 
+
+//muestra un tipo etiqueta con color segun lo que dice.
 @Composable
 fun StatusPill(status: String) {
     val (container, content) = when (status) {

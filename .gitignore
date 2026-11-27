@@ -1,5 +1,6 @@
 *.iml
 .gradle
+/.gradle/
 /local.properties
 /.idea/caches
 /.idea/libraries
@@ -9,7 +10,15 @@
 /.idea/assetWizardSettings.xml
 .DS_Store
 /build
+/.m2-check/
 /captures
 .externalNativeBuild
 .cxx
 local.properties
+reservas-api/service-account*.json
+reservas-api/*firebase-adminsdk*.json
+reservas-api/target/
+*.jks
+*.keystore
+*.apk
+/app/release/

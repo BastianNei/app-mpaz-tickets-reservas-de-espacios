@@ -12,7 +12,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import cl.escuelamarcelapaz.reservas.ui.navigation.AppRole
-import com.google.firebase.firestore.FirebaseFirestore
+import cl.escuelamarcelapaz.reservas.data.ReservasApi
 
 private fun validarRutChileno(rut: String): Boolean {
     val cleanRut = rut.replace(".", "").replace("-", "").uppercase()
@@ -195,47 +195,42 @@ fun AuthScreen(
 
                         if (tieneError) return@Button
                         isLoading = true
-                        val db = FirebaseFirestore.getInstance()
-                        db.collection("usuarios").document(email.lowercase()).get().addOnSuccessListener { doc ->
-                            if (doc.exists()) {
-                                isLoading = false
-                                emailError = "El correo ya está registrado"
+                        val userMap = hashMapOf(
+                            "username" to email.lowercase(),
+                            "firstName" to firstName.trim(),
+                            "lastName" to lastName.trim(),
+                            "rut" to rut.trim(),
+                            "email" to email.lowercase(),
+                            "password" to password
+                        )
+                        ReservasApi.registerUser(userMap) { error ->
+                            isLoading = false
+                            if (error != null) {
+                                if (error is ReservasApi.ApiException && error.status == 409) emailError = "El correo ya está registrado"
+                                else generalError = error.message ?: "Error al registrar"
                             } else {
-                                val userMap = hashMapOf(
-                                    "username" to email.lowercase(),
-                                    "firstName" to firstName.trim(),
-                                    "lastName" to lastName.trim(),
-                                    "rut" to rut.trim(),
-                                    "email" to email.lowercase(),
-                                    "password" to password,
-                                    "role" to AppRole.SOLICITANTE.name
-                                )
-                                db.collection("usuarios").document(email.lowercase()).set(userMap).addOnSuccessListener {
-                                    isLoading = false
-                                    successMsg = "Cuenta creada. Inicia sesión."
-                                    isRegister = false
-                                    password = ""
-                                    confirmPassword = ""
-                                }.addOnFailureListener { isLoading = false; generalError = "Error al registrar" }
+                                successMsg = "Cuenta creada. Inicia sesión."
+                                isRegister = false
+                                password = ""
+                                confirmPassword = ""
                             }
-                        }.addOnFailureListener { isLoading = false; generalError = "Error de conexión" }
+                        }
                     } else {
                         if (email.isBlank()) { emailError = "Ingresa tu correo"; tieneError = true }
                         if (password.isBlank()) { passwordError = "Ingresa tu contraseña"; tieneError = true }
                         if (tieneError) return@Button
 
                         isLoading = true
-                        val db = FirebaseFirestore.getInstance()
-                        db.collection("usuarios").document(email.lowercase()).get().addOnSuccessListener { doc ->
+                        ReservasApi.login(email.lowercase(), password) { user, error ->
                             isLoading = false
-                            if (doc.exists() && doc.getString("password") == password) {
-                                val userRoleStr = doc.getString("role") ?: AppRole.SOLICITANTE.name
-                                val role = if (userRoleStr == AppRole.INSPECTORIA.name) AppRole.INSPECTORIA else AppRole.SOLICITANTE
-                                onLoginSuccess(email.lowercase(), role)
+                            if (error != null || user == null) {
+                                generalError = error?.message ?: "Correo o contraseña incorrectos"
                             } else {
-                                generalError = "Correo o contraseña incorrectos"
+                                val roleName = user.optString("role", AppRole.SOLICITANTE.name)
+                                val role = if (roleName == AppRole.INSPECTORIA.name) AppRole.INSPECTORIA else AppRole.SOLICITANTE
+                                onLoginSuccess(email.lowercase(), role)
                             }
-                        }.addOnFailureListener { isLoading = false; generalError = "Error de red" }
+                        }
                     }
                 },
                 enabled = !isLoading,
@@ -263,7 +258,7 @@ fun AuthScreen(
             title = { Text("Recuperar Contraseña") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Ingresa tu correo registrado para verificar tu contraseña actual en el sistema:")
+                    Text("Ingresa tu correo. Si la cuenta existe, solicita al administrador que restablezca el acceso.")
                     OutlinedTextField(
                         value = forgotEmail,
                         onValueChange = { forgotEmail = it },
@@ -278,15 +273,9 @@ fun AuthScreen(
             confirmButton = {
                 Button(onClick = {
                     if (forgotEmail.isBlank()) return@Button
-                    FirebaseFirestore.getInstance().collection("usuarios").document(forgotEmail.trim().lowercase())
-                        .get().addOnSuccessListener { doc ->
-                            if (doc.exists()) {
-                                val pass = doc.getString("password") ?: "No encontrada"
-                                forgotMsg = "Tu contraseña es: $pass"
-                            } else {
-                                forgotMsg = "El correo no está registrado"
-                            }
-                        }
+                    ReservasApi.recoverPassword(forgotEmail.trim().lowercase()) { message, error ->
+                        forgotMsg = error?.message ?: message.orEmpty()
+                    }
                 }) {
                     Text("Consultar clave")
                 }

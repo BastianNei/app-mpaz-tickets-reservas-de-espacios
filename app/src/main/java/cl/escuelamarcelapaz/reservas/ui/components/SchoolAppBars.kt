@@ -13,6 +13,8 @@ import cl.escuelamarcelapaz.reservas.ui.navigation.AppPage
 import cl.escuelamarcelapaz.reservas.ui.navigation.AppRole
 import cl.escuelamarcelapaz.reservas.ui.navigation.BottomDestination
 
+
+//es el "header" de la app, muestra el titulo de la ventana abierta y el usuario
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SchoolTopBar(
@@ -50,6 +52,8 @@ fun SchoolTopBar(
     )
 }
 
+
+//es la barra de abajo para navegar en la app
 @Composable
 fun SchoolBottomBar(
     destinations: List<*>,

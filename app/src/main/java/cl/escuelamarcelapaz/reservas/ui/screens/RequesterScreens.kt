@@ -15,7 +15,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import cl.escuelamarcelapaz.reservas.ui.components.*
-import com.google.firebase.firestore.FirebaseFirestore
+import cl.escuelamarcelapaz.reservas.data.ReservasApi
+import cl.escuelamarcelapaz.reservas.data.ChileHoliday
+import cl.escuelamarcelapaz.reservas.data.NagerDateClient
+import retrofit2.Call
+import retrofit2.Callback
+import retrofit2.Response
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.*
@@ -85,8 +90,19 @@ fun ApplicantHomeScreen(
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("app_session", Context.MODE_PRIVATE) }
 
+    DisposableEffect(Unit) {
+        val registration = ReservasApi.getInstance().collection("documentos_pdf").addSnapshotListener { snapshot, _ ->
+            if (snapshot != null) {
+                val totalDocs = snapshot.size()
+                val lastRead = prefs.getInt("last_read_docs_count", totalDocs)
+                documentosNuevosCount = maxOf(0, totalDocs - lastRead)
+            }
+        }
+        onDispose { registration.remove() }
+    }
+
     LaunchedEffect(username) {
-        val db = FirebaseFirestore.getInstance()
+        val db = ReservasApi.getInstance()
         db.collection("usuarios").document(username.lowercase())
             .get()
             .addOnSuccessListener { doc ->
@@ -98,14 +114,6 @@ fun ApplicantHomeScreen(
                     nombreCompleto = username
                 }
             }
-
-        db.collection("documentos_pdf").addSnapshotListener { snapshot, _ ->
-            if (snapshot != null) {
-                val totalDocs = snapshot.size()
-                val lastRead = prefs.getInt("last_read_docs_count", totalDocs)
-                documentosNuevosCount = maxOf(0, totalDocs - lastRead)
-            }
-        }
 
         while (true) {
             val sdf = SimpleDateFormat("EEEE dd 'de' MMMM, yyyy - HH:mm:ss", Locale("es", "ES"))
@@ -179,9 +187,9 @@ fun SpacesScreen(
 ) {
     var espaciosInfo by remember { mutableStateOf<Map<String, Triple<Boolean, String, String>>>(emptyMap()) }
 
-    LaunchedEffect(Unit) {
-        val dbRef = FirebaseFirestore.getInstance().collection("configuracion_espacios").document("estado")
-        dbRef.addSnapshotListener { doc, _ ->
+    DisposableEffect(Unit) {
+        val dbRef = ReservasApi.getInstance().collection("configuracion_espacios").document("estado")
+        val registration = dbRef.addSnapshotListener { doc, _ ->
             if (doc != null && doc.exists()) {
                 @Suppress("UNCHECKED_CAST")
                 val data = doc.data as? Map<String, List<Any>>
@@ -229,6 +237,7 @@ fun SpacesScreen(
                 }
             }
         }
+        onDispose { registration.remove() }
     }
 
     ScrollablePage(modifier) {
@@ -297,6 +306,13 @@ fun NewRequestScreen(
     var horaInicio by remember { mutableStateOf("") }
     var horaFin by remember { mutableStateOf("") }
     var actividad by remember { mutableStateOf("") }
+    val feriadosPorAno = remember { mutableStateMapOf<Int, List<ChileHoliday>>() }
+    val anosSolicitados = remember { mutableStateSetOf<Int>() }
+    val llamadasFeriados = remember { mutableStateMapOf<Int, Call<List<ChileHoliday>>>() }
+    var consultasFeriadosPendientes by remember { mutableStateOf(0) }
+    var errorConsultaFeriados by remember { mutableStateOf("") }
+    var validandoFeriado by remember { mutableStateOf(false) }
+    var mensajeErrorFecha by remember { mutableStateOf("") }
 
     var errorActividad by remember { mutableStateOf(false) }
     var errorFecha by remember { mutableStateOf(false) }
@@ -308,9 +324,62 @@ fun NewRequestScreen(
 
     var menuCursoExpanded by remember { mutableStateOf(false) }
 
+    fun consultarFeriados(ano: Int) {
+        if (!anosSolicitados.add(ano)) return
+
+        consultasFeriadosPendientes += 1
+        val llamada = NagerDateClient.api.getHolidays("CL", ano)
+        llamadasFeriados[ano] = llamada
+        llamada.enqueue(object : Callback<List<ChileHoliday>> {
+            override fun onResponse(call: Call<List<ChileHoliday>>, response: Response<List<ChileHoliday>>) {
+                llamadasFeriados.remove(ano)
+                consultasFeriadosPendientes = (consultasFeriadosPendientes - 1).coerceAtLeast(0)
+                if (response.isSuccessful && response.body() != null) {
+                    val feriados = response.body().orEmpty()
+                    feriadosPorAno[ano] = feriados
+                    errorConsultaFeriados = ""
+                    if (fecha.startsWith("$ano-")) {
+                        val feriadoElegido = feriados.firstOrNull { it.date == fecha }
+                        if (feriadoElegido != null) {
+                            mensajeErrorFecha = "El $fecha es feriado en Chile (${feriadoElegido.name.orEmpty()}). Elige otra fecha."
+                            fecha = ""
+                            errorFecha = true
+                        }
+                        validandoFeriado = false
+                    }
+                } else {
+                    errorConsultaFeriados = "No se pudieron consultar los feriados (HTTP ${response.code()})."
+                    if (fecha.startsWith("$ano-")) validandoFeriado = false
+                }
+            }
+
+            override fun onFailure(call: Call<List<ChileHoliday>>, error: Throwable) {
+                llamadasFeriados.remove(ano)
+                consultasFeriadosPendientes = (consultasFeriadosPendientes - 1).coerceAtLeast(0)
+                if (!call.isCanceled) {
+                    errorConsultaFeriados = "No se pudo conectar con el servicio de feriados. Puedes continuar con la reserva."
+                    if (fecha.startsWith("$ano-")) validandoFeriado = false
+                }
+            }
+        })
+    }
+
     LaunchedEffect(Unit) {
-        val dbRef = FirebaseFirestore.getInstance().collection("configuracion_espacios").document("estado")
-        dbRef.addSnapshotListener { doc, _ ->
+        val anoActual = Calendar.getInstance().get(Calendar.YEAR)
+        consultarFeriados(anoActual)
+        consultarFeriados(anoActual + 1)
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            llamadasFeriados.values.forEach { it.cancel() }
+            llamadasFeriados.clear()
+        }
+    }
+
+    DisposableEffect(Unit) {
+        val dbRef = ReservasApi.getInstance().collection("configuracion_espacios").document("estado")
+        val registration = dbRef.addSnapshotListener { doc, _ ->
             if (doc != null && doc.exists()) {
                 @Suppress("UNCHECKED_CAST")
                 val data = doc.data as? Map<String, List<Any>>
@@ -358,6 +427,7 @@ fun NewRequestScreen(
                 }
             }
         }
+        onDispose { registration.remove() }
     }
 
     val calendar = Calendar.getInstance()
@@ -374,8 +444,25 @@ fun NewRequestScreen(
         { _, year, month, dayOfMonth ->
             val mes = String.format("%02d", month + 1)
             val dia = String.format("%02d", dayOfMonth)
-            fecha = "$year-$mes-$dia"
-            errorFecha = false
+            val fechaElegida = "$year-$mes-$dia"
+            val feriadosAno = feriadosPorAno[year]
+            val feriado = feriadosAno?.firstOrNull { it.date == fechaElegida }
+            if (feriado != null) {
+                mensajeErrorFecha = "El $fechaElegida es feriado en Chile (${feriado.name.orEmpty()}). Elige otra fecha."
+                fecha = ""
+                errorFecha = true
+                validandoFeriado = false
+            } else {
+                fecha = fechaElegida
+                errorFecha = false
+                mensajeErrorFecha = ""
+                if (feriadosAno == null) {
+                    validandoFeriado = true
+                    consultarFeriados(year)
+                } else {
+                    validandoFeriado = false
+                }
+            }
         },
         mananaCalendar.get(Calendar.YEAR),
         mananaCalendar.get(Calendar.MONTH),
@@ -520,18 +607,45 @@ fun NewRequestScreen(
         Spacer(modifier = Modifier.height(4.dp))
 
         OutlinedButton(
-            onClick = { datePickerDialog.show() },
+            onClick = {
+                val ano = Calendar.getInstance().get(Calendar.YEAR)
+                if (feriadosPorAno[ano] == null) consultarFeriados(ano)
+                datePickerDialog.show()
+            },
             modifier = Modifier.fillMaxWidth()
         ) {
             Text(if (fecha.isBlank()) "Seleccionar Fecha" else "Fecha: $fecha")
         }
+        val hoyIso = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(Date())
+        val proximosFeriados = feriadosPorAno.values.flatten()
+            .filter { !it.date.isNullOrBlank() && it.date >= hoyIso }
+            .distinctBy { it.date }
+            .sortedBy { it.date }
+            .take(4)
+        when {
+            proximosFeriados.isNotEmpty() -> InformationCard(
+                title = "Feriados de Chile",
+                description = proximosFeriados.joinToString("\n") { "${it.date}: ${it.name.orEmpty()}" }
+            )
+            consultasFeriadosPendientes > 0 -> Text("Consultando feriados de Chile…", style = MaterialTheme.typography.bodySmall)
+        }
+        if (errorConsultaFeriados.isNotBlank()) {
+            Text(
+                text = errorConsultaFeriados,
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
         if (errorFecha) {
             Text(
-                text = "Debe seleccionar una fecha válida a partir de mañana (mínimo 1 día hábil de anticipación)",
+                text = mensajeErrorFecha.ifBlank { "Debe seleccionar una fecha válida a partir de mañana" },
                 color = MaterialTheme.colorScheme.error,
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.padding(start = 4.dp, top = 2.dp)
             )
+        }
+        if (validandoFeriado) {
+            Text("Verificando si la fecha es feriado…", style = MaterialTheme.typography.bodySmall)
         }
 
         Spacer(modifier = Modifier.height(4.dp))
@@ -613,6 +727,19 @@ fun NewRequestScreen(
 
                 if (fecha.isBlank()) {
                     errorFecha = true
+                    if (mensajeErrorFecha.isBlank()) mensajeErrorFecha = "Debe seleccionar una fecha válida a partir de mañana"
+                    hayError = true
+                }
+                if (validandoFeriado) {
+                    errorFecha = true
+                    mensajeErrorFecha = "Espera a que termine la consulta de feriados antes de enviar"
+                    hayError = true
+                }
+                val feriadoSeleccionado = fecha.take(4).toIntOrNull()
+                    ?.let { ano -> feriadosPorAno[ano]?.firstOrNull { it.date == fecha } }
+                if (feriadoSeleccionado != null) {
+                    errorFecha = true
+                    mensajeErrorFecha = "El $fecha es feriado en Chile (${feriadoSeleccionado.name.orEmpty()}). Elige otra fecha."
                     hayError = true
                 }
                 if (horaInicio.isBlank() || horaFin.isBlank()) {
@@ -626,7 +753,7 @@ fun NewRequestScreen(
                 if (hayError) return@Button
 
                 cargando = true
-                val db = FirebaseFirestore.getInstance()
+                val db = ReservasApi.getInstance()
 
                 db.collection("usuarios").document(username.lowercase()).get()
                     .addOnSuccessListener { userDoc ->
@@ -683,9 +810,9 @@ fun MyRequestsScreen(
     var listaSolicitudes by remember { mutableStateOf<List<Solicitud>>(emptyList()) }
     var filtroEstado by remember { mutableStateOf("Todas") }
 
-    LaunchedEffect(username) {
-        val db = FirebaseFirestore.getInstance()
-        db.collection("solicitudes")
+    DisposableEffect(username) {
+        val db = ReservasApi.getInstance()
+        val registration = db.collection("solicitudes")
             .whereEqualTo("usuarioId", username.lowercase())
             .addSnapshotListener { snapshot, _ ->
                 if (snapshot != null) {
@@ -696,6 +823,7 @@ fun MyRequestsScreen(
                     }.sortedByDescending { it.timestamp }
                 }
             }
+        onDispose { registration.remove() }
     }
 
     val solicitudesFiltradas = if (filtroEstado == "Todas") {
@@ -774,7 +902,7 @@ fun MyRequestsScreen(
                         Spacer(modifier = Modifier.height(8.dp))
                         OutlinedButton(
                             onClick = {
-                                FirebaseFirestore.getInstance().collection("solicitudes").document(sol.id)
+                                ReservasApi.getInstance().collection("solicitudes").document(sol.id)
                                     .update("vistoPorSolicitante", true)
                                 onSelectRequest(sol.id)
                             },
@@ -797,9 +925,9 @@ fun HistoryScreen(
 ) {
     var solicitudesFinalizadas by remember { mutableStateOf<List<Solicitud>>(emptyList()) }
 
-    LaunchedEffect(username) {
-        val db = FirebaseFirestore.getInstance()
-        db.collection("solicitudes")
+    DisposableEffect(username) {
+        val db = ReservasApi.getInstance()
+        val registration = db.collection("solicitudes")
             .whereEqualTo("usuarioId", username.lowercase())
             .addSnapshotListener { snapshot, _ ->
                 if (snapshot != null) {
@@ -812,6 +940,7 @@ fun HistoryScreen(
                         .sortedByDescending { it.timestamp }
                 }
             }
+        onDispose { registration.remove() }
     }
 
     ScrollablePage(modifier) {
@@ -838,7 +967,7 @@ fun HistoryScreen(
                         Spacer(modifier = Modifier.height(8.dp))
                         OutlinedButton(
                             onClick = {
-                                FirebaseFirestore.getInstance().collection("solicitudes").document(sol.id)
+                                ReservasApi.getInstance().collection("solicitudes").document(sol.id)
                                     .update("vistoPorSolicitante", true)
                                 onSelectRequest(sol.id)
                             },
@@ -862,6 +991,7 @@ fun RequesterRequestDetailScreen(
 ) {
     val context = LocalContext.current
     var solicitud by remember { mutableStateOf<Solicitud?>(null) }
+    var errorEliminar by remember { mutableStateOf("") }
     var editando by remember { mutableStateOf(false) }
 
     var nuevoEspacio by remember { mutableStateOf("") }
@@ -909,7 +1039,7 @@ fun RequesterRequestDetailScreen(
 
     LaunchedEffect(requestId) {
         if (requestId.isNotBlank()) {
-            val docRef = FirebaseFirestore.getInstance().collection("solicitudes").document(requestId)
+            val docRef = ReservasApi.getInstance().collection("solicitudes").document(requestId)
             docRef.get().addOnSuccessListener { doc ->
                 val solObj = doc.toObject(Solicitud::class.java)
                 val visto = doc.getBoolean("vistoPorSolicitante") ?: true
@@ -934,6 +1064,10 @@ fun RequesterRequestDetailScreen(
         SectionHeading("Detalle de la Solicitud", "Información completa de tu reserva")
 
         solicitud?.let { item ->
+            if (errorEliminar.isNotBlank()) {
+                Text(errorEliminar, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                Spacer(modifier = Modifier.height(8.dp))
+            }
             if (item.editada) {
                 InformationCard(
                     title = "Aviso",
@@ -1089,11 +1223,11 @@ fun RequesterRequestDetailScreen(
                                 "horaFin" to nuevaHoraFin,
                                 "editada" to true
                             )
-                            FirebaseFirestore.getInstance().collection("solicitudes").document(requestId)
+                            ReservasApi.getInstance().collection("solicitudes").document(requestId)
                                 .update(actualizados)
                                 .addOnSuccessListener {
                                     editando = false
-                                    FirebaseFirestore.getInstance().collection("solicitudes").document(requestId).get()
+                                    ReservasApi.getInstance().collection("solicitudes").document(requestId).get()
                                         .addOnSuccessListener { doc ->
                                             solicitud = doc.toObject(Solicitud::class.java)?.copy(id = doc.id)
                                         }
@@ -1115,9 +1249,12 @@ fun RequesterRequestDetailScreen(
                 OutlinedButton(
                     onClick = {
                         if (requestId.isNotBlank()) {
-                            FirebaseFirestore.getInstance().collection("solicitudes").document(requestId)
+                            ReservasApi.getInstance().collection("solicitudes").document(requestId)
                                 .delete()
                                 .addOnSuccessListener { onBack() }
+                                .addOnFailureListener { error ->
+                                    errorEliminar = error.message ?: "No se pudo eliminar la solicitud"
+                                }
                         }
                     },
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),

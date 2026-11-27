@@ -13,7 +13,7 @@ import cl.escuelamarcelapaz.reservas.ui.components.InformationCard
 import cl.escuelamarcelapaz.reservas.ui.components.ScrollablePage
 import cl.escuelamarcelapaz.reservas.ui.components.SectionHeading
 import cl.escuelamarcelapaz.reservas.ui.navigation.AppRole
-import com.google.firebase.firestore.FirebaseFirestore
+import cl.escuelamarcelapaz.reservas.data.ReservasApi
 
 @Composable
 fun ProfileScreen(
@@ -31,7 +31,7 @@ fun ProfileScreen(
     var showLogoutDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(username) {
-        val db = FirebaseFirestore.getInstance()
+        val db = ReservasApi.getInstance()
         db.collection("usuarios").document(username.lowercase())
             .get()
             .addOnSuccessListener { doc ->

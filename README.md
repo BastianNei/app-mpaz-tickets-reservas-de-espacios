@@ -27,3 +27,5 @@ La aplicación se comunica con una API propia desarrollada con Spring Boot. Esa 
 La consulta de feriados de Chile se realiza desde la aplicación Android mediante Retrofit, usando el servicio externo Nager.Date.
 
 <img width="499" height="23" alt="image" src="https://github.com/user-attachments/assets/c2555cda-abdc-4131-a61b-0d6a7e588ef3" />
+<img width="500" height="68" alt="image" src="https://github.com/user-attachments/assets/eb5c9d33-6eaa-4d1d-87a7-1265468c92e5" />
+

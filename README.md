@@ -25,3 +25,5 @@ Aplicación Android para gestionar solicitudes y reservas de espacios del Colegi
 La aplicación se comunica con una API propia desarrollada con Spring Boot. Esa API se conecta a Firebase Firestore y Cloud Storage usando Firebase Admin SDK.
 
 La consulta de feriados de Chile se realiza desde la aplicación Android mediante Retrofit, usando el servicio externo Nager.Date.
+
+<img width="499" height="23" alt="image" src="https://github.com/user-attachments/assets/c2555cda-abdc-4131-a61b-0d6a7e588ef3" />

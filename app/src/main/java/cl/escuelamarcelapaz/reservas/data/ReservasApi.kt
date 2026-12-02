@@ -20,7 +20,7 @@ import java.util.concurrent.ScheduledFuture
 
 /** Cliente Android para el backend REST de reservas. */
 object ReservasApi {
-    private const val BASE_URL = "http://10.0.2.2:8080/api"
+    private const val BASE_URL = "https://app-mpaz-tickets-reservas-de-espacios.onrender.com/api"
     private val gson = Gson()
     private val io = Executors.newCachedThreadPool()
     private val polling = Executors.newScheduledThreadPool(2)

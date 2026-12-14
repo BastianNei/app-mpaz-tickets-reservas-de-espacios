@@ -1,42 +1,51 @@
-## Ejecución de la aplicación
+# MPAZ Reservas
 
-Antes de iniciar la aplicación en el emulador, debes ejecutar la API de Spring Boot incluida en la carpeta `reservas-api`. La app necesita que la API esté encendida para iniciar sesión y realizar operaciones como crear, consultar o eliminar solicitudes.
+App Android para reservar espacios de la Escuela Marcela Paz. Los solicitantes piden una sala y revisan cómo va su solicitud, e Inspectoría aprueba o rechaza, bloquea salas y publica documentos.
 
-1. Inicia la API siguiendo las instrucciones de configuración de Firebase indicadas en la sección **Backend Spring Boot**.
-2. Comprueba en la consola que Spring Boot inició correctamente y está escuchando en el puerto `8080`.
-3. Mantén la API ejecutándose mientras usas la aplicación.
-4. Luego, inicia la aplicación Android desde Android Studio.
+El backend está en otro repositorio: [app-mpaz-tickets-reservas-de-espacios-backend](https://github.com/BastianNei/app-mpaz-tickets-reservas-de-espacios-backend).
 
-En el emulador, la app se conecta a la API mediante `http://10.0.2.2:8080/api`. Si la API está apagada, la aplicación no podrá conectarse y las operaciones que dependen de ella pueden fallar.
+## Qué se puede hacer
 
-# MPAZ Ticket: reservas de espacios
+**Solicitante**
+- Registrarse e iniciar sesión.
+- Pedir una reserva (desde el día siguiente, sin contar feriados).
+- Ver, editar o eliminar sus solicitudes, y filtrarlas por estado.
+- Recibir un aviso cuando Inspectoría cambia una solicitud.
+- Leer los documentos PDF publicados.
 
-Aplicación Android para gestionar solicitudes y reservas de espacios del Colegio Marcela Paz. Permite a los usuarios solicitar recintos y hacer seguimiento de sus solicitudes, mientras Inspectoría administra las reservas, los espacios y los documentos institucionales.
+**Inspectoría**
+- Aprobar, rechazar o editar solicitudes.
+- Poner salas en mantenimiento hasta una fecha y hora, o habilitarlas a mano.
+- Ver reportes y descargarlos en PDF.
+- Subir documentos PDF (máximo 5 MB).
+
+## Sin conexión
+
+- Las solicitudes nuevas se guardan en el teléfono y se envían cuando vuelve internet (WorkManager).
+- Inspectoría puede aprobar o rechazar sin conexión. Se envía después, y avisa si la solicitud cambió entretanto.
+- Se puede ver la última lista cargada.
+- Los feriados de 2027 vienen incluidos en la app. Hay que actualizar `data/Feriados.kt` cada año.
+
+Iniciar sesión, registrarse y subir documentos sí necesitan internet.
 
 ## Tecnologías
 
-- Kotlin y Jetpack Compose para la aplicación Android.
-- Spring Boot para la API REST del proyecto.
-- Firebase Admin SDK y Cloud Firestore para almacenar los datos desde el backend.
-- Retrofit para consultar la API externa de feriados de Chile.
+- Kotlin y Jetpack Compose
+- WorkManager para los envíos pendientes
+- Retrofit para consultar feriados (Nager.Date)
+- API propia en Spring Boot con Firestore
 
-## Arquitectura
+## Cómo ejecutarla
 
-La aplicación se comunica con una API propia desarrollada con Spring Boot. Esa API se conecta a Firebase Firestore y Cloud Storage usando Firebase Admin SDK.
+1. Clonar el repositorio y abrirlo en Android Studio.
+2. Sincronizar Gradle.
+3. Ejecutar en un teléfono o emulador con Android 13 (API 33) o superior.
 
-La consulta de feriados de Chile se realiza desde la aplicación Android mediante Retrofit, usando el servicio externo Nager.Date.
+La app usa el backend publicado en Render. La dirección está en `BASE_URL`, dentro de `data/ReservasApi.kt`. Para usar un backend local en el emulador, cambiarla por `http://10.0.2.2:8080/api` (al ser HTTP, Android puede pedir que se permita el tráfico sin cifrar).
 
-<img width="499" height="23" alt="image" src="https://github.com/user-attachments/assets/c2555cda-abdc-4131-a61b-0d6a7e588ef3" />
-<img width="500" height="68" alt="image" src="https://github.com/user-attachments/assets/eb5c9d33-6eaa-4d1d-87a7-1265468c92e5" />
+El plan gratis de Render se duerme si no se usa, así que la primera petición puede tardar.
 
+## Pendientes
 
-### Ejecutar en Windows con PowerShell esto en el api de release configurar esto:
-
-Abre PowerShell en la carpeta principal del proyecto y configura las variables. Reemplaza las rutas y valores de ejemplo por los de tu proyecto Firebase:
-
-```powershell
-$env:GOOGLE_APPLICATION_CREDENTIALS = "C:\ruta-segura\firebase-admin.json"
-$env:FIREBASE_PROJECT_ID = "ID_DE_TU_PROYECTO_FIREBASE"
-$env:FIREBASE_STORAGE_BUCKET = "NOMBRE_DE_TU_BUCKET"
-$env:JWT_SECRET = "escribe-un-secreto-propio-de-al-menos-32-caracteres"
-
+- La recuperación de contraseña solo abre el correo para pedirla a administración. Falta poner ese correo en `AuthScreen.kt`.
+- La sesión dura 12 horas.

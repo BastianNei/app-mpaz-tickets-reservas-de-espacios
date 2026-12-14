@@ -75,6 +75,11 @@ fun PdfDocumentsScreen(
     fun abrirPdf(url: String) {
         try {
             val uri = Uri.parse(url)
+            // Los enlaces web los abre el navegador
+            if (url.startsWith("http")) {
+                context.startActivity(Intent(Intent.ACTION_VIEW, uri))
+                return
+            }
             val intent = Intent(Intent.ACTION_VIEW).apply {
                 setDataAndType(uri, "application/pdf")
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)

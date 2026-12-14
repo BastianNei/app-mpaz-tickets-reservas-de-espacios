@@ -87,7 +87,7 @@ object ReservasApi {
                 val stream = if (status in 200..299) connection.inputStream else connection.errorStream
                 val text = stream?.use { it.bufferedReader().readText() }.orEmpty()
                 if (status !in 200..299) throw ApiException(
-                    try { JSONObject(text).optString("detail", "Error al subir el documento") } catch (_: Exception) { "Error HTTP $status" },
+                    try { JSONObject(text).let { it.optString("detail", it.optString("message", "Error HTTP $status")) } } catch (_: Exception) { "Error HTTP $status" },
                     status
                 )
                 main.post { callback(null) }
@@ -109,7 +109,7 @@ object ReservasApi {
         try {
             connection.requestMethod = method
             connection.connectTimeout = 15000
-            connection.readTimeout = 60000 // el servidor puede tardar en despertar
+            connection.readTimeout = 60000
             connection.setRequestProperty("Accept", "application/json")
             bearerToken?.let { connection.setRequestProperty("Authorization", "Bearer $it") }
             if (payload != null) {
@@ -192,7 +192,7 @@ object ReservasApi {
         private var failure: Throwable? = null
         private var completed = false
 
-        init { startIfNeeded() } // enviar siempre, haya o no listeners
+        init { startIfNeeded() }
 
         fun addOnSuccessListener(listener: (T) -> Unit): ApiTask<T> {
             successListeners += listener

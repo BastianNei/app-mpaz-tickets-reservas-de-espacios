@@ -49,3 +49,7 @@ El plan gratis de Render se duerme si no se usa, así que la primera petición p
 
 - La recuperación de contraseña solo abre el correo para pedirla a administración. Falta poner ese correo en `AuthScreen.kt`.
 - La sesión dura 12 horas.
+
+## Integrantes
+- Bastian Echeverria
+- Pedro Lizana
